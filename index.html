@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>The Dog | Dev Portfolio</title>
+    <style>
+        :root {
+            --primary-color: #0aff0a;
+            --bg-color: #050505;
+        }
+        
+        body {
+            margin: 0;
+            background: var(--bg-color);
+            overflow: hidden;
+            font-family: 'Courier New', Courier, monospace;
+        }
+
+        canvas {
+            display: block;
+            filter: drop-shadow(0 0 8px rgba(10, 255, 10, 0.4)); 
+        }
+
+        #ui-layer {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            color: rgba(255, 255, 255, 0.5);
+            pointer-events: none;
+            font-size: 14px;
+        }
+    </style>
+</head>
+<body>
+
+<div id="ui-layer">
+    SYSTEM STATUS: ONLINE<br>
+    RENDER: BINARY_FLOW_V2
+</div>
+<canvas id="canvas"></canvas>
+
+<script>
+const CONFIG = {
+    textArray: ["Luau", "Python Dev", "Full Stack", "Systems", "The Dog", "UI/UX", "VFX", "JavaScript Dev"],
+    colors: ['#0aff0a', '#00cc00', '#ccffcc'],
+    mouseRadius: 100,
+    particleGap: 5,
+    changeInterval: 4000,
+    friction: 0.9,
+    ease: 0.15
+};
+
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d', { willReadFrequently: true });
+
+let canvasWidth, canvasHeight;
+let particles = [];
+let effect;
+let mouse = { x: undefined, y: undefined, radius: CONFIG.mouseRadius };
+
+class Effect {
+    constructor(width, height) {
+        this.width = width;
+        this.height = height;
+        this.particles = [];
+        this.textIndex = 0;
+        
+        this.wrapText(CONFIG.textArray[this.textIndex]);
+        
+        setInterval(() => {
+            this.textIndex = (this.textIndex + 1) % CONFIG.textArray.length;
+            this.wrapText(CONFIG.textArray[this.textIndex]);
+        }, CONFIG.changeInterval);
+    }
+
+    wrapText(text) {
+        const fontSize = Math.min(this.width / 8, 150);
+        ctx.font = `bold ${fontSize}px Courier New`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        
+        ctx.clearRect(0, 0, this.width, this.height);
+        ctx.fillStyle = 'white';
+        ctx.fillText(text, this.width / 2, this.height / 2);
+
+        const textCoordinates = [];
+        const pixels = ctx.getImageData(0, 0, this.width, this.height).data;
+
+        for (let y = 0; y < this.height; y += CONFIG.particleGap) {
+            for (let x = 0; x < this.width; x += CONFIG.particleGap) {
+                const index = (y * this.width + x) * 4;
+                if (pixels[index + 3] > 128) {
+                    textCoordinates.push({ x, y });
+                }
+            }
+        }
+
+        this.assignParticlesToTargets(textCoordinates);
+    }
+
+    assignParticlesToTargets(targets) {
+        if (targets.length > this.particles.length) {
+            const diff = targets.length - this.particles.length;
+            for (let i = 0; i < diff; i++) {
+                this.particles.push(new Particle(this.width, this.height));
+            }
+        }
+        
+        this.particles.forEach((particle, i) => {
+            if (i < targets.length) {
+                particle.targetX = targets[i].x;
+                particle.targetY = targets[i].y;
+                particle.active = true;
+            } else {
+                particle.active = false; 
+                particle.targetX = Math.random() * this.width;
+                particle.targetY = Math.random() * this.height;
+            }
+        });
+    }
+
+    render() {
+        ctx.clearRect(0, 0, this.width, this.height);
+        
+        this.particles.forEach(particle => {
+            particle.update();
+            particle.draw();
+        });
+    }
+    
+    resize(width, height) {
+        this.width = width;
+        this.height = height;
+        this.wrapText(CONFIG.textArray[this.textIndex]);
+    }
+}
+
+class Particle {
+    constructor(effectWidth, effectHeight) {
+        this.x = Math.random() * effectWidth;
+        this.y = Math.random() * effectHeight;
+        
+        this.targetX = this.x;
+        this.targetY = this.y;
+        
+        this.vx = 0;
+        this.vy = 0;
+        this.friction = CONFIG.friction;
+        this.ease = CONFIG.ease;
+        
+        this.size = CONFIG.particleGap - 1;
+        this.color = CONFIG.colors[Math.floor(Math.random() * CONFIG.colors.length)];
+        this.char = Math.random() > 0.5 ? "1" : "0";
+        this.timer = 0;
+        this.active = false;
+    }
+
+    update() {
+        const dx = mouse.x - this.x;
+        const dy = mouse.y - this.y;
+        const distance = Math.sqrt(dx * dx + dy * dy);
+        const force = -2000 / (distance * distance);
+        
+        let forceDirectionX = dx / distance;
+        let forceDirectionY = dy / distance;
+        
+        if (distance < mouse.radius) {
+            this.vx += forceDirectionX * force * 5;
+            this.vy += forceDirectionY * force * 5;
+            this.char = Math.random() > 0.5 ? "X" : "SYSTEM";
+        }
+
+        if (this.active) {
+            let dxHome = this.targetX - this.x;
+            let dyHome = this.targetY - this.y;
+            this.vx += dxHome * this.ease;
+            this.vy += dyHome * this.ease;
+        } else {
+            this.vy += 0.2; 
+            if (this.y > canvas.height) {
+                this.y = 0;
+                this.x = Math.random() * canvas.width;
+            }
+        }
+
+        this.x += this.vx;
+        this.y += this.vy;
+        this.vx *= this.friction;
+        this.vy *= this.friction;
+        
+        this.timer++;
+        if (this.timer % 10 === 0) {
+            if(Math.random() > 0.95) this.char = Math.random() > 0.5 ? "1" : "0";
+        }
+    }
+
+    draw() {
+        ctx.fillStyle = this.active ? this.color : '#003300';
+        
+        ctx.font = '12px monospace';
+        ctx.fillText(this.char, this.x, this.y);
+    }
+}
+
+window.addEventListener('load', () => {
+    canvasWidth = canvas.width = window.innerWidth;
+    canvasHeight = canvas.height = window.innerHeight;
+    effect = new Effect(canvasWidth, canvasHeight);
+    animate();
+});
+
+window.addEventListener('resize', () => {
+    canvasWidth = canvas.width = window.innerWidth;
+    canvasHeight = canvas.height = window.innerHeight;
+    effect.resize(canvasWidth, canvasHeight);
+});
+
+window.addEventListener('mousemove', (e) => {
+    mouse.x = e.x;
+    mouse.y = e.y;
+});
+
+function animate() {
+    effect.render();
+    requestAnimationFrame(animate);
+}
+</script>
+</body>
+</html>
